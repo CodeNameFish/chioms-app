@@ -1,0 +1,465 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CHIOMS</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 0;
+      background: #f9fafb;
+      color: #333;
+    }
+    .container {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+    }
+    .sidebar {
+      width: 200px;
+      background: #2d3748;
+      padding: 10px;
+      color: #e2e8f0;
+    }
+    .sidebar a {
+      display: flex;
+      align-items: center;
+      padding: 10px;
+      text-decoration: none;
+      color: #e2e8f0;
+      margin: 5px 0;
+      border-radius: 4px;
+    }
+    .sidebar a.active, .sidebar a:hover {
+      background: #4a5568;
+    }
+    .content {
+      flex-grow: 1;
+      padding: 20px;
+      overflow-y: auto;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      background: #2b6cb0;
+      padding: 10px 20px;
+      color: white;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .header a {
+      color: white;
+      text-decoration: none;
+    }
+    .header a:hover {
+      text-decoration: underline;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    .form-group label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 500;
+      color: #2d3748;
+    }
+    .form-group input {
+      width: 100%;
+      padding: 8px;
+      box-sizing: border-box;
+      border: 1px solid #cbd5e0;
+      border-radius: 4px;
+      font-size: 16px;
+    }
+    .buttons {
+      margin-top: 20px;
+    }
+    button {
+      padding: 10px 20px;
+      margin-right: 10px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      background: #2b6cb0;
+      color: white;
+      transition: background 0.3s;
+    }
+    button:hover {
+      background: #2c5282;
+    }
+    button.secondary {
+      background: #718096;
+    }
+    button.secondary:hover {
+      background: #4a5568;
+    }
+    .login-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      background: #edf2f7;
+    }
+    .login-btn, .google-btn {
+      padding: 12px 24px;
+      margin: 10px;
+      cursor: pointer;
+      border: none;
+      border-radius: 4px;
+      font-size: 16px;
+      width: 250px;
+    }
+    .google-btn {
+      background: #4285f4;
+      color: white;
+    }
+    .google-btn:hover {
+      background: #357abd;
+    }
+    .loading {
+      display: none;
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 20px;
+      color: #2b6cb0;
+    }
+    .record-list {
+      margin-top: 20px;
+    }
+    .record-list ul {
+      list-style: none;
+      padding: 0;
+    }
+    .record-list li {
+      padding: 10px;
+      background: #edf2f7;
+      margin-bottom: 5px;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .record-list button {
+      padding: 5px 10px;
+      background: #e53e3e;
+      color: white;
+    }
+    .record-list button:hover {
+      background: #c53030;
+    }
+    @media (max-width: 768px) {
+      .sidebar {
+        width: 150px;
+      }
+      .content {
+        padding: 10px;
+      }
+      button {
+        width: 100%;
+        margin-bottom: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- Login Page -->
+    <div id="login-page" class="login-container">
+      <h2 style="color: #2d3748;">Login / Sign Up</h2>
+      <button class="google-btn" onclick="loginWithGoogle()">Login with Google</button>
+      <button class="login-btn" onclick="loginWithEmail()">Login with Email</button>
+    </div>
+
+    <!-- Main App -->
+    <div id="main-app" style="display: none;">
+      <div class="header">
+        <h2 id="page-title" style="margin: 0;">CHIOMS - Dashboard</h2>
+        <a href="#" onclick="logout()">Logout</a>
+      </div>
+      <div class="container">
+        <div class="sidebar">
+          <a href="#" onclick="loadPage('Dashboard')" class="active"><span>📊</span> Dashboard</a>
+          <a href="#" onclick="loadPage('Patients')"><span>👤</span> Patients</a>
+          <a href="#" onclick="loadPage('Health Records')"><span>🩺</span> Health Records</a>
+          <a href="#" onclick="loadPage('Outreach Activities')"><span>📅</span> Outreach Activities</a>
+          <a href="#" onclick="loadPage('Reports')"><span>📋</span> Reports</a>
+        </div>
+        <div class="content" id="content-area">
+          <h2>Welcome, User!</h2>
+          <p>Status Update (as of 06:01 PM PST, October 20, 2025):</p>
+          <ul>
+            <li>Patients: 0</li>
+            <li>Activities: 5 Upcoming</li>
+            <li>Records: 0</li>
+          </ul>
+          <div class="buttons">
+            <button onclick="loadPage('Patients')">Manage Patients</button>
+            <button onclick="loadPage('Health Records')">Manage Records</button>
+            <button onclick="loadPage('Outreach Activities')">Manage Activities</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="loading" class="loading">Loading...</div>
+  </div>
+
+  <script>
+    let isLoggedIn = false;
+    let currentUser = "User";
+    let patients = [];
+    let healthRecords = [];
+
+    function showLoading() {
+      document.getElementById('loading').style.display = 'block';
+    }
+
+    function hideLoading() {
+      document.getElementById('loading').style.display = 'none';
+    }
+
+    function loadPage(page) {
+      if (!isLoggedIn) {
+        alert("Please log in first!");
+        return;
+      }
+      showLoading();
+      setTimeout(() => {
+        document.getElementById('page-title').textContent = `CHIOMS - ${page}`;
+        let content = '';
+        if (page === 'Dashboard') {
+          content = `
+            <h2>Welcome, ${currentUser}!</h2>
+            <p>Status Update (as of 06:01 PM PST, October 20, 2025):</p>
+            <ul>
+              <li>Patients: ${patients.length}</li>
+              <li>Activities: 5 Upcoming</li>
+              <li>Records: ${healthRecords.length}</li>
+            </ul>
+            <div class="buttons">
+              <button onclick="loadPage('Patients')">Manage Patients</button>
+              <button onclick="loadPage('Health Records')">Manage Records</button>
+              <button onclick="loadPage('Outreach Activities')">Manage Activities</button>
+            </div>
+          `;
+        } else if (page === 'Patients') {
+          content = `
+            <h2>Patient Management</h2>
+            <div class="form-group" id="patient-form" style="display: ${patients.length ? 'none' : 'block'}">
+              <label for="patient-id">Patient ID:</label>
+              <input type="text" id="patient-id" name="patient-id" required>
+            </div>
+            <div class="form-group" id="patient-form" style="display: ${patients.length ? 'none' : 'block'}">
+              <label for="name">Name:</label>
+              <input type="text" id="name" name="name" required>
+            </div>
+            <div class="form-group" id="patient-form" style="display: ${patients.length ? 'none' : 'block'}">
+              <label for="dob">Date of Birth:</label>
+              <input type="date" id="dob" name="dob" required>
+            </div>
+            <div class="form-group" id="patient-form" style="display: ${patients.length ? 'none' : 'block'}">
+              <label for="contact">Contact:</label>
+              <input type="text" id="contact" name="contact" required>
+            </div>
+            <div class="record-list" id="patient-list" style="display: ${patients.length ? 'block' : 'none'}">
+              <ul>
+                ${patients.map((p, index) => `
+                  <li>${p.name} (ID: ${p.id}, DOB: ${p.dob}, Contact: ${p.contact})
+                    <button onclick="deleteRecord('patient', ${index})">Delete</button>
+                  </li>
+                `).join('')}
+              </ul>
+              <button onclick="showAddForm('Patients')">Add New Patient</button>
+            </div>
+            <div class="buttons" id="patient-buttons" style="display: ${patients.length ? 'none' : 'block'}">
+              <button onclick="saveData('Patients')" class="secondary">Save</button>
+              <button onclick="cancel()" class="secondary">Cancel</button>
+            </div>
+          `;
+        } else if (page === 'Health Records') {
+          content = `
+            <h2>Health Records Management</h2>
+            <div class="form-group" id="health-form" style="display: ${healthRecords.length ? 'none' : 'block'}">
+              <label for="patient-id-hr">Patient ID:</label>
+              <input type="text" id="patient-id-hr" name="patient-id-hr" required>
+            </div>
+            <div class="form-group" id="health-form" style="display: ${healthRecords.length ? 'none' : 'block'}">
+              <label for="visit-date">Visit Date:</label>
+              <input type="date" id="visit-date" name="visit-date" required>
+            </div>
+            <div class="form-group" id="health-form" style="display: ${healthRecords.length ? 'none' : 'block'}">
+              <label for="diagnosis">Diagnosis:</label>
+              <input type="text" id="diagnosis" name="diagnosis" required>
+            </div>
+            <div class="form-group" id="health-form" style="display: ${healthRecords.length ? 'none' : 'block'}">
+              <label for="prescription">Prescription:</label>
+              <input type="text" id="prescription" name="prescription" required>
+            </div>
+            <div class="record-list" id="health-list" style="display: ${healthRecords.length ? 'block' : 'none'}">
+              <ul>
+                ${healthRecords.map((r, index) => `
+                  <li>Patient ID: ${r.patientId}, Visit: ${r.visitDate}, Diagnosis: ${r.diagnosis}, Prescription: ${r.prescription}
+                    <button onclick="deleteRecord('health', ${index})">Delete</button>
+                  </li>
+                `).join('')}
+              </ul>
+              <button onclick="showAddForm('Health Records')">Add New Record</button>
+            </div>
+            <div class="buttons" id="health-buttons" style="display: ${healthRecords.length ? 'none' : 'block'}">
+              <button onclick="saveData('Health Records')" class="secondary">Save</button>
+              <button onclick="cancel()" class="secondary">Cancel</button>
+            </div>
+          `;
+        }
+        document.getElementById('content-area').innerHTML = content;
+        // Safely update the active class, checking for null
+        const sidebarLinks = document.querySelectorAll('.sidebar a');
+        sidebarLinks.forEach(a => a.classList.remove('active'));
+        const activeLink = document.querySelector(`.sidebar a[onclick="loadPage('${page}')"]`);
+        if (activeLink) {
+          activeLink.classList.add('active');
+        }
+        hideLoading();
+      }, 500);
+    }
+
+    function saveData(page) {
+      const inputs = document.querySelectorAll(`#${page === 'Patients' ? 'patient' : 'health'}-form input[required]`);
+      let isValid = true;
+      inputs.forEach(input => {
+        if (!input.value) {
+          isValid = false;
+          input.style.borderColor = '#e53e3e';
+        } else {
+          input.style.borderColor = '#cbd5e0';
+        }
+      });
+      if (isValid) {
+        if (page === 'Patients') {
+          patients.push({
+            id: document.getElementById('patient-id').value,
+            name: document.getElementById('name').value,
+            dob: document.getElementById('dob').value,
+            contact: document.getElementById('contact').value
+          });
+        } else if (page === 'Health Records') {
+          healthRecords.push({
+            patientId: document.getElementById('patient-id-hr').value,
+            visitDate: document.getElementById('visit-date').value,
+            diagnosis: document.getElementById('diagnosis').value,
+            prescription: document.getElementById('prescription').value
+          });
+        }
+        alert(`Data saved for ${page}`);
+        loadPage(page);
+      } else {
+        alert("Please fill all required fields.");
+      }
+    }
+
+    function cancel() {
+      loadPage('Dashboard');
+    }
+
+    function showAddForm(page) {
+      loadPage(page);
+    }
+
+    function deleteRecord(type, index) {
+      showLoading();
+      setTimeout(() => {
+        if (type === 'patient') {
+          patients.splice(index, 1);
+        } else if (type === 'health') {
+          healthRecords.splice(index, 1);
+        }
+        loadPage(type === 'patient' ? 'Patients' : 'Health Records');
+        hideLoading();
+      }, 500);
+    }
+
+    function loginWithGoogle() {
+      showLoading();
+      setTimeout(() => {
+        alert("Successfully logged in with Google!");
+        isLoggedIn = true;
+        currentUser = "John Doe";
+        document.getElementById('login-page').style.display = 'none';
+        document.getElementById('main-app').style.display = 'block';
+        loadPage('Dashboard');
+        hideLoading();
+      }, 1000);
+    }
+
+    function loginWithEmail() {
+      showLoading();
+      setTimeout(() => {
+        alert("Please enter your email and password in a real form...");
+        isLoggedIn = true;
+        currentUser = "Jane Smith";
+        document.getElementById('login-page').style.display = 'none';
+        document.getElementById('main-app').style.display = 'block';
+        loadPage('Dashboard');
+        hideLoading();
+      }, 1000);
+    }
+
+    function logout() {
+      if (isLoggedIn) {
+        showLoading();
+        setTimeout(() => {
+          isLoggedIn = false;
+          currentUser = "User";
+          alert("You have been logged out.");
+          document.getElementById('main-app').style.display = 'none';
+          document.getElementById('login-page').style.display = 'flex';
+          hideLoading();
+        }, 500);
+      }
+    }
+
+    window.onload = function() {
+      document.getElementById('login-page').style.display = 'flex';
+    };
+  </script>
+</html>
